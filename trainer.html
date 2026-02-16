@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Melodiediktat/-Rhythmustrainer</title>
+
+<!-- VexFlow -->
+<script src="https://unpkg.com/vexflow@1.2.93/build/vexflow-min.js"></script>
+
+<style>
+  :root{
+    --max-width:1100px;
+    --accent:#2b6cb0;
+    --muted:#666;
+    --bg:#fafafa;
+  }
+  html,body{height:100%;margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:#111}
+  .app{max-width:var(--max-width);margin:18px auto;padding:18px;background:#fff;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.06)}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  h1{margin:0;font-size:20px}
+  .nav-buttons{display:flex;gap:10px;flex-wrap:wrap}
+  button{background:var(--accent);color:#fff;border:0;padding:8px 12px;border-radius:6px;cursor:pointer;font-size:14px}
+  button.secondary{background:#eee;color:#111}
+  button:disabled{opacity:0.5;cursor:default}
+  .hidden{display:none}
+  .view{margin-top:16px}
+  .layout{display:flex;gap:18px;margin-top:10px;align-items:flex-start}
+  .left{width:150px}
+  .center{flex:1;min-width:420px}
+  .right{width:320px}
+  .staff-container{position:relative;border:1px solid #ddd;border-radius:6px;padding:8px;background:#fff;min-height:220px}
+  .mask{position:absolute;left:0;top:0;width:100%;height:100%;background:#111;opacity:0.95;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;border-radius:6px;font-size:16px}
+  .controls{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  label{display:block;margin:4px 0;font-size:13px;color:var(--muted)}
+  select,input[type=number]{width:100%;padding:6px;border-radius:6px;border:1px solid #ddd;font-size:13px}
+  .param-group{margin-bottom:10px;padding:8px;border-radius:6px;border:1px solid #f0f0f0;background:#fbfbfb}
+  .measure-list{display:flex;flex-direction:column;gap:6px}
+  .status{margin-top:8px;color:var(--muted);font-size:13px}
+  .small{font-size:13px;padding:5px 9px}
+  .intervals{max-height:150px;overflow:auto;border:1px solid #eee;padding:6px;border-radius:6px;background:#fff}
+  .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .muted{color:var(--muted)}
+  footer{margin-top:18px;font-size:12px;color:var(--muted);text-align:center}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Melodiediktat/-Rhythmustrainer</h1>
+    <div class="nav-buttons">
+      <button id="btnHome" class="secondary">Start</button>
+      <button id="btnMelody">Melodiediktat</button>
+      <button id="btnRhythm">Rhythmusdiktat</button>
+    </div>
+  </header>
+
+  <!-- HOME -->
+  <section id="viewHome" class="view">
+    <p class="muted">Wähle eine Trainingsart:</p>
+    <div style="display:flex;gap:10px;margin-top:8px">
+      <button id="goMelody">Melodiediktat</button>
+      <button id="goRhythm">Rhythmusdiktat</button>
+    </div>
+  </section>
+  <!-- MELODY VIEW -->
+  <section id="viewMelody" class="view hidden">
+    <div class="layout">
+      <div class="left">
+        <h3 style="margin:6px 0 4px 0;font-size:15px">Takte</h3>
+        <div class="measure-list" id="melodyMeasures"></div>
+        <button id="melodyExport" class="small secondary" style="margin-top:10px">SVG exportieren</button>
+      </div>
+
+      <div class="center">
+        <h2 style="margin:4px 0;font-size:18px">Melodiediktat</h2>
+        <div class="staff-container">
+          <div id="melodyStaff"></div>
+          <div id="melodyMask" class="mask hidden">Diktat verdeckt</div>
+        </div>
+        <div class="controls">
+          <button id="melodyCreate">Diktat kreieren</button>
+          <button id="melodyPlay" disabled>Play</button>
+          <button id="melodyReveal" disabled>Aufdecken</button>
+        </div>
+        <div class="status" id="melodyStatus">Noch kein Diktat</div>
+      </div>
+
+      <div class="right">
+        <div class="param-group">
+          <strong>Notenwerte</strong>
+          <label><input type="checkbox" class="mel-note" value="16"> Sechzehntel</label>
+          <label><input type="checkbox" class="mel-note" value="8"> Achtel</label>
+          <label><input type="checkbox" class="mel-note" value="4" checked> Viertel</label>
+          <label><input type="checkbox" class="mel-note" value="2"> Halbe</label>
+          <label><input type="checkbox" class="mel-note" value="1"> Ganze</label>
+        </div>
+
+        <div class="param-group">
+          <strong>Taktart</strong>
+          <select id="melMeter">
+            <option>4/4</option>
+            <option>3/4</option>
+            <option>6/8</option>
+            <option>3/8</option>
+          </select>
+        </div>
+
+        <div class="param-group">
+          <strong>Ambitus</strong>
+          <label>Minimum</label>
+          <select id="melAmbMin">
+            <option value="C3">C</option>
+            <option value="C4" selected>c</option>
+            <option value="C5">c'</option>
+            <option value="C6">c''</option>
+            <option value="C7">c'''</option>
+          </select>
+          <label style="margin-top:6px">Maximum</label>
+          <select id="melAmbMax">
+            <option value="C3">C</option>
+            <option value="C4">c</option>
+            <option value="C5" selected>c'</option>
+            <option value="C6">c''</option>
+            <option value="C7">c'''</option>
+          </select>
+        </div>
+
+        <div class="param-group">
+          <strong>Intervalle</strong>
+          <div class="row" style="margin-bottom:6px">
+            <button id="intervalSelectAll" class="small secondary">Alle auswählen</button>
+            <button id="intervalDeselectAll" class="small secondary">Alle abwählen</button>
+          </div>
+          <div class="intervals">
+            <label><input type="checkbox" class="interval" value="0" checked> Reine Prime</label>
+            <label><input type="checkbox" class="interval" value="1"> Kleine Sekunde</label>
+            <label><input type="checkbox" class="interval" value="2"> Große Sekunde</label>
+            <label><input type="checkbox" class="interval" value="3"> Kleine Terz</label>
+            <label><input type="checkbox" class="interval" value="4"> Große Terz</label>
+            <label><input type="checkbox" class="interval" value="5"> Reine Quarte</label>
+            <label><input type="checkbox" class="interval" value="6"> Übermäßige Quarte</label>
+            <label><input type="checkbox" class="interval" value="7"> Reine Quinte</label>
+            <label><input type="checkbox" class="interval" value="8"> Kleine Sexte</label>
+            <label><input type="checkbox" class="interval" value="9"> Große Sexte</label>
+            <label><input type="checkbox" class="interval" value="10"> Kleine Septime</label>
+            <label><input type="checkbox" class="interval" value="11"> Große Septime</label>
+            <label><input type="checkbox" class="interval" value="12"> Reine Oktave</label>
+            <label><input type="checkbox" class="interval" value="13"> Kleine None</label>
+            <label><input type="checkbox" class="interval" value="14"> Große None</label>
+          </div>
+        </div>
+
+        <div class="param-group">
+          <strong>Tonart</strong>
+          <label>Dur</label>
+          <select id="melKeyDur">
+            <option value="">—</option>
+            <option value="C">C Dur</option>
+            <option value="G">G Dur</option>
+            <option value="D">D Dur</option>
+            <option value="A">A Dur</option>
+            <option value="E">E Dur</option>
+            <option value="H">H Dur</option>
+            <option value="Fis">Fis Dur</option>
+            <option value="F">F Dur</option>
+            <option value="B">B Dur</option>
+            <option value="Es">Es Dur</option>
+            <option value="As">As Dur</option>
+            <option value="Des">Des Dur</option>
+            <option value="Ges">Ges Dur</option>
+          </select>
+
+          <label style="margin-top:6px">Moll</label>
+          <select id="melKeyMin">
+            <option value="">—</option>
+            <option value="a">a moll</option>
+            <option value="h">h moll</option>
+            <option value="e">e moll</option>
+            <option value="fis">fis moll</option>
+            <option value="cis">cis moll</option>
+            <option value="gis">gis moll</option>
+            <option value="dis">dis moll</option>
+            <option value="ais">ais moll</option>
+            <option value="d">d moll</option>
+            <option value="g">g moll</option>
+            <option value="c">c moll</option>
+            <option value="f">f moll</option>
+            <option value="b">b moll</option>
+            <option value="es">es moll</option>
+            <option value="as">as moll</option>
+          </select>
+
+          <div style="margin-top:6px">
+            <label>Bei Moll:
+              <select id="melMollType">
+                <option>natürlich</option>
+                <option>harmonisch</option>
+                <option>melodisch</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="param-group">
+          <strong>Pausen</strong>
+          <label><input type="checkbox" class="mel-rest" value="16"> Sechzehntelpause</label>
+          <label><input type="checkbox" class="mel-rest" value="8"> Achtelpause</label>
+          <label><input type="checkbox" class="mel-rest" value="2"> Halbe Pause</label>
+          <label><input type="checkbox" class="mel-rest" value="1"> Ganze Pause</label>
+        </div>
+
+        <div class="param-group">
+          <label>Taktzahl <input id="melBars" type="number" min="1" max="10" value="4"></label>
+          <label style="margin-top:6px">Tempo (BPM) <input id="melTempo" type="number" min="40" max="200" value="80"></label>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- RHYTHM VIEW -->
+  <section id="viewRhythm" class="view hidden">
+    <div class="layout">
+      <div class="left">
+        <h3 style="margin:6px 0 4px 0;font-size:15px">Takte</h3>
+        <div class="measure-list" id="rhythmMeasures"></div>
+        <button id="rhythmExport" class="small secondary" style="margin-top:10px">SVG exportieren</button>
+      </div>
+
+      <div class="center">
+        <h2 style="margin:4px 0;font-size:18px">Rhythmusdiktat</h2>
+        <div class="staff-container">
+          <div id="rhythmStaff"></div>
+          <div id="rhythmMask" class="mask hidden">Diktat verdeckt</div>
+        </div>
+        <div class="controls">
+          <button id="rhythmCreate">Diktat kreieren</button>
+          <button id="rhythmPlay" disabled>Play</button>
+          <button id="rhythmReveal" disabled>Aufdecken</button>
+        </div>
+        <div class="status" id="rhythmStatus">Noch kein Diktat</div>
+      </div>
+
+      <div class="right">
+        <div class="param-group">
+          <strong>Notenwerte</strong>
+          <label><input type="checkbox" class="r-note" value="16"> Sechzehntel</label>
+          <label><input type="checkbox" class="r-note" value="8"> Achtel</label>
+          <label><input type="checkbox" class="r-note" value="4" checked> Viertel</label>
+          <label><input type="checkbox" class="r-note" value="2"> Halbe</label>
+          <label><input type="checkbox" class="r-note" value="1"> Ganze</label>
+        </div>
+
+        <div class="param-group">
+          <strong>Taktart</strong>
+          <select id="rMeter">
+            <option>4/4</option>
+            <option>3/4</option>
+            <option>6/8</option>
+            <option>3/8</option>
+          </select>
+        </div>
+
+        <div class="param-group">
+          <strong>Pausen</strong>
+          <label><input type="checkbox" class="r-rest" value="16"> Sechzehntelpause</label>
+          <label><input type="checkbox" class="r-rest" value="8"> Achtelpause</label>
+          <label><input type="checkbox" class="r-rest" value="2"> Halbe Pause</label>
+          <label><input type="checkbox" class="r-rest" value="1"> Ganze Pause</label>
+        </div>
+
+        <div class="param-group">
+          <label>Taktzahl <input id="rBars" type="number" min="1" max="10" value="4"></label>
+          <label style="margin-top:6px">Tempo (BPM) <input id="rTempo" type="number" min="40" max="200" value="80"></label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>Notensatz via VexFlow, Audio via WebAudio (piano-artig).</footer>
+</div>
+
+<script>
+/* ===== Navigation ===== */
+const viewHome   = document.getElementById('viewHome');
+const viewMelody = document.getElementById('viewMelody');
+const viewRhythm = document.getElementById('viewRhythm');
+function show(view){
+  [viewHome, viewMelody, viewRhythm].forEach(v=>v.classList.add('hidden'));
+  view.classList.remove('hidden');
+}
+document.getElementById('btnHome').onclick   = ()=>show(viewHome);
+document.getElementById('btnMelody').onclick = ()=>show(viewMelody);
+document.getElementById('btnRhythm').onclick = ()=>show(viewRhythm);
+document.getElementById('goMelody').onclick  = ()=>show(viewMelody);
+document.getElementById('goRhythm').onclick  = ()=>show(viewRhythm);
+
+/* ===== VexFlow Setup ===== */
+const VF = Vex.Flow;
+
+/* Ambitus Mapping */
+function noteNameToMidi(name){
+  const pitchClass = {C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11,H:11};
+  const m = name.match(/^([A-G][b#]?)(\d)$/);
+  if(!m) return 60;
+  const pc = pitchClass[m[1]];
+  const oct = parseInt(m[2],10);
+  return 12*(oct+1)+pc;
+}
+function midiToFreq(m){ return 440*Math.pow(2,(m-69)/12); }
+
+/* Interval in Halbtonschritten */
+const INTERVALS = {0:0,1:1,2:2,3:3,4:4,5:5,6:6,7:7,8:8,9:9,10:10,11:11,12:12,13:13,14:14};
+
+/* Ambitus-Strings -> konkrete Notennamen */
+const AMBITUS_MAP = {
+  "C3":"C3",
+  "C4":"C4",
+  "C5":"C5",
+  "C6":"C6",
+  "C7":"C7"
+};
+
+/* Dauer in Viertel-Einheiten */
+function valueToQuarterUnits(v){
+  if(v===1) return 4;
+  if(v===2) return 2;
+  if(v===4) return 1;
+  if(v===8) return 0.5;
+  if(v===16) return 0.25;
+  return 1;
+}
+
+/* VexFlow Dauer-String */
+function valueToVFDuration(v){
+  if(v===1) return "w";
+  if(v===2) return "h";
+  if(v===4) return "q";
+  if(v===8) return "8";
+  if(v===16) return "16";
+  return "q";
+}
+
+/* zufällige Tonhöhe mit Intervallen im Ambitus */
+function randomMelodyPitch(prevMidi, ambMinName, ambMaxName, intervals){
+  const minMidi = noteNameToMidi(AMBITUS_MAP[ambMinName]);
+  const maxMidi = noteNameToMidi(AMBITUS_MAP[ambMaxName]);
+  if(prevMidi == null){
+    return minMidi + Math.floor(Math.random()*(maxMidi-minMidi+1));
+  }
+  const iv = intervals.length ? INTERVALS[intervals[Math.floor(Math.random()*intervals.length)]] : 2;
+  const dir = Math.random()<0.5?-1:1;
+  let candidate = prevMidi + dir*iv;
+  if(candidate<minMidi) candidate = minMidi;
+  if(candidate>maxMidi) candidate = maxMidi;
+  return candidate;
+}
+
+/* ===== WebAudio (piano-artig) ===== */
+let audioCtx = null;
+function getAudioCtx(){
+  if(!audioCtx){
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AC();
+  }
+  return audioCtx;
+}
+function playTone(time, freq, duration){
+  const ctx = getAudioCtx();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.value = freq;
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  gain.gain.setValueAtTime(0.0001, time);
+  gain.gain.exponentialRampToValueAtTime(0.4, time+0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, time+duration);
+  osc.start(time);
+  osc.stop(time+duration+0.02);
+}
+
+/* Sequenz abspielen */
+function playSequence(notes, tempo){
+  const ctx = getAudioCtx();
+  const beat = 60/tempo;
+  let t = ctx.currentTime + 0.1;
+  notes.forEach(n=>{
+    const dur = beat * n.quarters;
+    if(!n.isRest){
+      const freq = midiToFreq(n.midi);
+      playTone(t, freq, dur*0.95);
+    }
+    t += dur;
+  });
+}
+
+/* ===== Zustände ===== */
+let melodyState = null;
+let rhythmState = null;
+
+/* ===== Generierung Melodie ===== */
+function generateMelodyData(){
+  const noteVals = Array.from(document.querySelectorAll('.mel-note:checked')).map(n=>parseInt(n.value));
+  const restVals = Array.from(document.querySelectorAll('.mel-rest:checked')).map(n=>parseInt(n.value));
+  const meter = document.getElementById('melMeter').value;
+  const bars  = Math.max(1,Math.min(10,parseInt(document.getElementById('melBars').value||4)));
+  const tempo = Math.max(40,Math.min(200,parseInt(document.getElementById('melTempo').value||80)));
+  const ambMin = document.getElementById('melAmbMin').value;
+  const ambMax = document.getElementById('melAmbMax').value;
+  const intervals = Array.from(document.querySelectorAll('.interval:checked')).map(i=>parseInt(i.value));
+
+  const allowedDur = noteVals.length?noteVals:[4];
+  const allowedRest= restVals;
+
+  const [num,den] = meter.split('/').map(x=>parseInt(x,10));
+  const totalQuartersPerBar = num*(4/den);
+
+  const measures = [];
+  let prevMidi = null;
+
+  for(let b=0;b<bars;b++){
+    let remaining = totalQuartersPerBar;
+    const notes = [];
+    while(remaining>0.0001){
+      const pool = allowedDur.filter(v=>valueToQuarterUnits(v)<=remaining);
+      if(pool.length===0) break;
+      const v = pool[Math.floor(Math.random()*pool.length)];
+      const q = valueToQuarterUnits(v);
+      const isRest = allowedRest.length && Math.random()<0.2;
+      let midi = null;
+      if(!isRest){
+        midi = randomMelodyPitch(prevMidi, ambMin, ambMax, intervals);
+        prevMidi = midi;
+      }
+      notes.push({durationValue:v, quarters:q, midi, isRest});
+      remaining -= q;
+    }
+    measures.push(notes);
+  }
+  melodyState = {meter,bars,tempo,measures,ambMin,ambMax};
+  return melodyState;
+}
+
+/* ===== Generierung Rhythmus ===== */
+function generateRhythmData(){
+  const noteVals = Array.from(document.querySelectorAll('.r-note:checked')).map(n=>parseInt(n.value));
+  const restVals = Array.from(document.querySelectorAll('.r-rest:checked')).map(n=>parseInt(n.value));
+  const meter = document.getElementById('rMeter').value;
+  const bars  = Math.max(1,Math.min(10,parseInt(document.getElementById('rBars').value||4)));
+  const tempo = Math.max(40,Math.min(200,parseInt(document.getElementById('rTempo').value||80)));
+
+  const allowedDur = noteVals.length?noteVals:[4];
+  const allowedRest= restVals;
+
+  const [num,den] = meter.split('/').map(x=>parseInt(x,10));
+  const totalQuartersPerBar = num*(4/den);
+
+  const measures = [];
+  for(let b=0;b<bars;b++){
+    let remaining = totalQuartersPerBar;
+    const notes = [];
+    while(remaining>0.0001){
+      const pool = allowedDur.filter(v=>valueToQuarterUnits(v)<=remaining);
+      if(pool.length===0) break;
+      const v = pool[Math.floor(Math.random()*pool.length)];
+      const q = valueToQuarterUnits(v);
+      const isRest = allowedRest.length && Math.random()<0.25;
+      notes.push({durationValue:v, quarters:q, midi:isRest?null:60, isRest});
+      remaining -= q;
+    }
+    measures.push(notes);
+  }
+  rhythmState = {meter,bars,tempo,measures};
+  return rhythmState;
+}
+
+/* ===== VexFlow Rendering ===== */
+function renderMelody(){
+  const container = document.getElementById('melodyStaff');
+  container.innerHTML = "";
+  if(!melodyState) return;
+  const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
+  renderer.resize(900, 220);
+  const ctx = renderer.getContext();
+  const stave = new VF.Stave(10, 40, 860);
+  stave.addClef("treble");
+  stave.addTimeSignature(melodyState.meter);
+
+  const keyDur = document.getElementById('melKeyDur').value;
+  const keyMin = document.getElementById('melKeyMin').value;
+  const key = keyDur || keyMin || "C";
+  stave.addKeySignature(key);
+
+  stave.setContext(ctx).draw();
+
+  melodyState.measures.forEach((measure)=>{
+    const notes = measure.map(n=>{
+      if(n.isRest){
+        const dur = valueToVFDuration(n.durationValue);
+        return new VF.StaveNote({clef:"treble", keys:["b/4"], duration:dur+"r"});
+      }else{
+        const midi = n.midi;
+        const diff = midi - 60;
+        const steps = ["c","d","e","f","g","a","b"];
+        const stepIndex = ((Math.round(diff/2))%7+7)%7;
+        const step = steps[stepIndex];
+        const oct = 4 + Math.round(diff/12);
+        const keyStr = step + "/" + oct;
+        const dur = valueToVFDuration(n.durationValue);
+        const note = new VF.StaveNote({clef:"treble", keys:[keyStr], duration:dur});
+        if(midi<=81) note.setStemDirection(1); else note.setStemDirection(-1);
+        return note;
+      }
+    });
+
+    const voice = new VF.Voice({
+      num_beats: parseInt(melodyState.meter.split('/')[0],10),
+      beat_value: parseInt(melodyState.meter.split('/')[1],10),
+      resolution: VF.RESOLUTION
+    });
+    voice.addTickables(notes);
+
+    const formatter = new VF.Formatter();
+    formatter.joinVoices([voice]).format([voice], 800);
+    voice.draw(ctx, stave);
+
+    const beams = VF.Beam.generateBeams(notes);
+    beams.forEach(b=>b.setContext(ctx).draw());
+  });
+}
+
+function renderRhythm(){
+  const container = document.getElementById('rhythmStaff');
+  container.innerHTML = "";
+  if(!rhythmState) return;
+  const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
+  renderer.resize(900, 220);
+  const ctx = renderer.getContext();
+  const stave = new VF.Stave(10, 40, 860);
+  stave.addClef("treble");
+  stave.addTimeSignature(rhythmState.meter);
+  stave.setContext(ctx).draw();
+
+  rhythmState.measures.forEach((measure)=>{
+    const notes = measure.map(n=>{
+      const dur = valueToVFDuration(n.durationValue);
+      if(n.isRest){
+        return new VF.StaveNote({clef:"treble", keys:["b/4"], duration:dur+"r"});
+      }else{
+        const note = new VF.StaveNote({clef:"treble", keys:["c/4"], duration:dur});
+        note.setStemDirection(1);
+        return note;
+      }
+    });
+
+    const voice = new VF.Voice({
+      num_beats: parseInt(rhythmState.meter.split('/')[0],10),
+      beat_value: parseInt(rhythmState.meter.split('/')[1],10),
+      resolution: VF.RESOLUTION
+    });
+    voice.addTickables(notes);
+
+    const formatter = new VF.Formatter();
+    formatter.joinVoices([voice]).format([voice], 800);
+    voice.draw(ctx, stave);
+
+    const beams = VF.Beam.generateBeams(notes);
+    beams.forEach(b=>b.setContext(ctx).draw());
+  });
+}
+
+/* ===== Flatten für Playback ===== */
+function flattenMeasures(state){
+  const seq = [];
+  state.measures.forEach(m=>m.forEach(n=>seq.push(n)));
+  return seq;
+}
+function flattenMeasure(state, index){
+  const m = state.measures[index-1];
+  return m ? m : [];
+}
+
+/* ===== UI: Melodie ===== */
+const melodyMask = document.getElementById('melodyMask');
+document.getElementById('melodyCreate').onclick = ()=>{
+  generateMelodyData();
+  renderMelody();
+  melodyMask.classList.remove('hidden');
+  document.getElementById('melodyPlay').disabled   = false;
+  document.getElementById('melodyReveal').disabled = false;
+  document.getElementById('melodyStatus').textContent = "Diktat erstellt.";
+  const container = document.getElementById('melodyMeasures');
+  container.innerHTML = "";
+  for(let i=1;i<=melodyState.bars;i++){
+    const b = document.createElement('button');
+    b.className = "small secondary";
+    b.textContent = "nur Takt " + i;
+    b.onclick = ()=>playSequence(flattenMeasure(melodyState,i), melodyState.tempo);
+    container.appendChild(b);
+  }
+};
+document.getElementById('melodyPlay').onclick = ()=>{
+  if(!melodyState) return;
+  playSequence(flattenMeasures(melodyState), melodyState.tempo);
+};
+document.getElementById('melodyReveal').onclick = ()=>{
+  melodyMask.classList.add('hidden');
+};
+
+/* ===== UI: Rhythmus ===== */
+const rhythmMask = document.getElementById('rhythmMask');
+document.getElementById('rhythmCreate').onclick = ()=>{
+  generateRhythmData();
+  renderRhythm();
+  rhythmMask.classList.remove('hidden');
+  document.getElementById('rhythmPlay').disabled   = false;
+  document.getElementById('rhythmReveal').disabled = false;
+  document
